@@ -42,9 +42,9 @@ JSON
 @test "renders the model and both percentages" {
   run bash "$SCRIPT" < "$(payload)"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Opus 5"* ]]
-  [[ "$output" == *"5h 12.3%"* ]]
-  [[ "$output" == *"7d 41.8%"* ]]
+  [[ "$output" == *"Opus 5"* ]] || false
+  [[ "$output" == *"5h 12.3%"* ]] || false
+  [[ "$output" == *"7d 41.8%"* ]] || false
   [[ "$output" != *"usage-log!"* ]]
 }
 
@@ -213,7 +213,7 @@ JSON
   mkdir -p "$CLAUDE_USAGE_LOG.state.tmp"
   run bash "$SCRIPT" < "$(payload 20.0 20.0)"
   rmdir "$CLAUDE_USAGE_LOG.state.tmp"
-  [[ "$output" == *"usage-log!"* ]]
+  [[ "$output" == *"usage-log!"* ]] || false
 
   # Now a value that went backwards must still be rejected — the stale state is
   # detected by its log_tail no longer matching the log and is rebuilt.
@@ -227,7 +227,7 @@ JSON
   printf 'this is not json\n' >> "$CLAUDE_USAGE_LOG"     # rebuild will fail
   rm -f "$CLAUDE_USAGE_LOG.state"                        # force a rebuild
   run bash "$SCRIPT" < "$(payload 5.0 5.0)"
-  [[ "$output" == *"usage-log!"* ]]
+  [[ "$output" == *"usage-log!"* ]] || false
   # jq -s over a file that contains the corrupt line would fail on the file,
   # not on the claim, so check the text directly.
   if grep -q '"used_percentage":5' "$CLAUDE_USAGE_LOG"; then false; fi
@@ -248,7 +248,7 @@ JSON
   run bash "$SCRIPT" < "$(payload)"
   kill "$live" 2>/dev/null; wait "$live" 2>/dev/null || true
   rm -rf "$CLAUDE_USAGE_LOG.lock"
-  [[ "$output" == *"usage-log!"* ]]
+  [[ "$output" == *"usage-log!"* ]] || false
   [ ! -f "$CLAUDE_USAGE_LOG" ]
 }
 
@@ -268,7 +268,7 @@ JSON
   mkdir -p "$CLAUDE_USAGE_LOG.lock"
   printf '999999\n' > "$CLAUDE_USAGE_LOG.lock/owner"
   run bash "$SCRIPT" < "$(payload)"
-  [[ "$output" != *"usage-log!"* ]]
+  [[ "$output" != *"usage-log!"* ]] || false
   [ -f "$CLAUDE_USAGE_LOG" ]
 }
 
@@ -340,15 +340,15 @@ JSON
   run bash "$SCRIPT" < "$(payload)"
   chmod 700 "$BATS_TEST_TMPDIR/nowrite"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Opus 5"* ]]
+  [[ "$output" == *"Opus 5"* ]] || false
   [[ "$output" == *"usage-log!"* ]]
 }
 
 @test "a payload without rate_limits renders and logs nothing" {
   echo '{"model":{"display_name":"Opus 5"},"cwd":"/tmp/x"}' | bash "$SCRIPT" > "$BATS_TEST_TMPDIR/out"
   run cat "$BATS_TEST_TMPDIR/out"
-  [[ "$output" == *"Opus 5"* ]]
-  [[ "$output" != *"usage-log!"* ]]
+  [[ "$output" == *"Opus 5"* ]] || false
+  [[ "$output" != *"usage-log!"* ]] || false
   [ ! -f "$CLAUDE_USAGE_LOG" ]
 }
 
@@ -356,7 +356,7 @@ JSON
   echo '{"model":{"display_name":"Opus 5"},"rate_limits":{"weekly":{"pct":77.7}}}' \
     | bash "$SCRIPT" >/dev/null
   run cat "$CLAUDE_USAGE_LOG"
-  [[ "$output" == *"weekly"* ]]
+  [[ "$output" == *"weekly"* ]] || false
   if grep -q '77.7' "$CLAUDE_USAGE_LOG"; then false; fi
 }
 

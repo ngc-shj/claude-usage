@@ -30,8 +30,8 @@ row() {
   row 300 12 40 3600 604800
   run bash "$SCRIPT" now
   [ "$status" -eq 0 ]
-  [[ "$output" == *"five_hour  12% used, 88 left"* ]]
-  [[ "$output" == *"seven_day  40% used, 60 left"* ]]
+  [[ "$output" == *"five_hour  12% used, 88 left"* ]] || false
+  [[ "$output" == *"seven_day  40% used, 60 left"* ]] || false
   [[ "$output" == *"resets in 1h0m"* ]]
 }
 
@@ -57,8 +57,8 @@ row() {
   row 3600 90 40 -600 604800
   run bash "$SCRIPT" now
   [ "$status" -eq 0 ]
-  [[ "$output" == *"five_hour  STALE"* ]]
-  [[ "$output" == *"no longer exists"* ]]
+  [[ "$output" == *"five_hour  STALE"* ]] || false
+  [[ "$output" == *"no longer exists"* ]] || false
   # The seven-day window is judged separately and is still live.
   [[ "$output" == *"seven_day  40% used"* ]]
 }
@@ -68,7 +68,7 @@ row() {
   # moved. Treating age alone as staleness would reject a valid answer.
   row 14400 12 40 3600 604800
   run bash "$SCRIPT" now
-  [[ "$output" != *"STALE"* ]]
+  [[ "$output" != *"STALE"* ]] || false
   [[ "$output" == *"12% used"* ]]
 }
 
@@ -77,8 +77,8 @@ row() {
   row 600 17 44 3600 604800
   run bash "$SCRIPT" diff --from -2h
   [ "$status" -eq 0 ]
-  [[ "$output" == *"five_hour  +7 points  (10% -> 17%)"* ]]
-  [[ "$output" == *"UPPER BOUND"* ]]
+  [[ "$output" == *"five_hour  +7 points  (10% -> 17%)"* ]] || false
+  [[ "$output" == *"UPPER BOUND"* ]] || false
   [[ "$output" == *"seven_day  +4 points"* ]]
 }
 
@@ -89,8 +89,8 @@ row() {
   row 600 97 44 3600 604800
   run bash "$SCRIPT" diff --from -2h
   [ "$status" -eq 0 ]
-  [[ "$output" == *"five_hour  INVALID"* ]]
-  [[ "$output" == *"rolled over"* ]]
+  [[ "$output" == *"five_hour  INVALID"* ]] || false
+  [[ "$output" == *"rolled over"* ]] || false
   if [[ "$output" == *"five_hour  +2"* ]]; then false; fi
   # The weekly window did not roll over, so it still answers.
   [[ "$output" == *"seven_day  +4 points"* ]]
@@ -100,7 +100,7 @@ row() {
   row 600 17 44 3600 604800
   run bash "$SCRIPT" diff --from -3h
   [ "$status" -eq 0 ]
-  [[ "$output" == *"INVALID: no reading of this window at or before"* ]]
+  [[ "$output" == *"INVALID: no reading of this window at or before"* ]] || false
   [[ "$output" == *"nothing to subtract from"* ]]
 }
 
@@ -108,7 +108,7 @@ row() {
   row 7200 10 40 10800 604800
   run bash "$SCRIPT" diff --from -2h
   [ "$status" -eq 0 ]
-  [[ "$output" == *"no change"* ]]
+  [[ "$output" == *"no change"* ]] || false
   [[ "$output" != *"points"* ]]
 }
 
@@ -119,7 +119,7 @@ row() {
     >> "$CLAUDE_USAGE_LOG"
   run bash "$SCRIPT" diff --from -2h
   [ "$status" -eq 0 ]
-  [[ "$output" == *"five_hour  +4 points"* ]]
+  [[ "$output" == *"five_hour  +4 points"* ]] || false
   # seven_day's last non-null reading is the opening one, so both ends resolve
   # to it — reported as no change, never as a drop to null.
   [[ "$output" == *"seven_day  no change"* ]]
@@ -141,7 +141,7 @@ row() {
   run bash "$SCRIPT" history -n 2
   [ "$status" -eq 0 ]
   [ "$(printf '%s\n' "$output" | wc -l | tr -d ' ')" = 2 ]
-  [[ "$(printf '%s\n' "$output" | head -1)" == *"5h 11%"* ]]
+  [[ "$(printf '%s\n' "$output" | head -1)" == *"5h 11%"* ]] || false
   [[ "$(printf '%s\n' "$output" | tail -1)" == *"5h 12%"* ]]
 }
 
