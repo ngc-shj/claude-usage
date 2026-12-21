@@ -35,6 +35,18 @@ exit "${CURL_STUB_RC:-0}"
 SH
   chmod +x "$STUB_BIN/curl"
 
+  # A stand-in for macOS's security: the real login keychain is never read.
+  cat > "$STUB_BIN/security" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$SECURITY_STUB_ARGS"
+[ -n "${SECURITY_STUB_OUT:-}" ] || exit 44
+printf '%s\n' "$SECURITY_STUB_OUT"
+SH
+  chmod +x "$STUB_BIN/security"
+  export CLAUDE_USAGE_SECURITY="$STUB_BIN/security"
+  export SECURITY_STUB_ARGS="$BATS_TEST_TMPDIR/security-args"
+  unset SECURITY_STUB_OUT CLAUDE_USAGE_KEYCHAIN_SERVICE
+
   export HOME="$TEST_HOME"
   export PATH="$STUB_BIN:$PATH"
   export CLAUDE_USAGE_LOG="$BATS_TEST_TMPDIR/usage-log.jsonl"
@@ -85,9 +97,9 @@ JSON
 @test "OAuth token is passed on curl stdin, not argv or diagnostic output" {
   run bash "$SCRIPT"
   [ "$status" -eq 0 ]
-  [[ "$(cat "$CURL_STUB_CONFIG")" == *"Authorization: Bearer fake-oauth-token"* ]]
-  [[ "$(cat "$CURL_STUB_ARGS")" != *"fake-oauth-token"* ]]
-  [[ "$output" != *"fake-oauth-token"* ]]
+  [[ "$(cat "$CURL_STUB_CONFIG")" == *"Authorization: Bearer fake-oauth-token"* ]] || false
+  [[ "$(cat "$CURL_STUB_ARGS")" != *"fake-oauth-token"* ]] || false
+  [[ "$output" != *"fake-oauth-token"* ]] || false
   ! grep -q 'fake-oauth-token' "$CLAUDE_USAGE_LOG"
 }
 
@@ -104,7 +116,7 @@ JSON
   run bash "$SCRIPT"
 
   [ "$status" -ne 0 ]
-  [[ "$output" == *"unexpected usage response schema"* ]]
+  [[ "$output" == *"unexpected usage response schema"* ]] || false
   [ ! -e "$CLAUDE_USAGE_LOG" ]
 }
 
@@ -113,7 +125,7 @@ JSON
   run bash "$SCRIPT"
 
   [ "$status" -ne 0 ]
-  [[ "$output" == *"no recognised rate-limit fields"* ]]
+  [[ "$output" == *"no recognised rate-limit fields"* ]] || false
   [ ! -e "$CLAUDE_USAGE_LOG" ]
 }
 
@@ -134,7 +146,7 @@ JSON
   run bash "$SCRIPT"
 
   [ "$status" -ne 0 ]
-  [[ "$output" == *"no recognised rate-limit fields"* ]]
+  [[ "$output" == *"no recognised rate-limit fields"* ]] || false
   [ ! -e "$CLAUDE_USAGE_LOG" ]
 }
 
@@ -145,7 +157,7 @@ JSON
   run bash "$SCRIPT"
 
   [ "$status" -ne 0 ]
-  [[ "$output" == *"no recognised rate-limit fields"* ]]
+  [[ "$output" == *"no recognised rate-limit fields"* ]] || false
   [ ! -e "$CLAUDE_USAGE_LOG" ]
 }
 
@@ -189,8 +201,8 @@ JSON
   run bash "$SCRIPT"
 
   [ "$status" -ne 0 ]
-  [[ "$output" == *"OAuth authentication failed"* ]]
-  [[ "$output" != *"fake-oauth-token"* ]]
+  [[ "$output" == *"OAuth authentication failed"* ]] || false
+  [[ "$output" != *"fake-oauth-token"* ]] || false
   [ ! -e "$CLAUDE_USAGE_LOG" ]
 }
 
@@ -220,7 +232,7 @@ JSON
   run bash "$SCRIPT"
 
   [ "$status" -ne 0 ]
-  [[ "$output" == *"nothing has refreshed it"* ]]
+  [[ "$output" == *"nothing has refreshed it"* ]] || false
   [ ! -e "$CURL_STUB_ARGS" ]
   [ ! -e "$CLAUDE_USAGE_LOG" ]
 }
@@ -232,7 +244,7 @@ JSON
   run bash "$SCRIPT"
 
   [ "$status" -ne 0 ]
-  [[ "$output" == *"refresh token expired"* ]]
+  [[ "$output" == *"refresh token expired"* ]] || false
   [ ! -e "$CURL_STUB_ARGS" ]
   [ ! -e "$CLAUDE_USAGE_LOG" ]
 }
@@ -245,7 +257,7 @@ JSON
 
   run bash "$SCRIPT"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"backing off for 300s"* ]]
+  [[ "$output" == *"backing off for 300s"* ]] || false
   not_before="$(cat "$CLAUDE_USAGE_BACKOFF_FILE")"
   [ "$not_before" -ge "$((before + 300))" ]
 
@@ -266,7 +278,7 @@ JSON
 
   run bash "$SCRIPT"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"backing off for 900s"* ]]
+  [[ "$output" == *"backing off for 900s"* ]] || false
   not_before="$(cat "$CLAUDE_USAGE_BACKOFF_FILE")"
   [ "$not_before" -ge "$((before + 900))" ]
 }
@@ -279,7 +291,7 @@ JSON
 
   run bash "$SCRIPT"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"backing off for 300s"* ]]
+  [[ "$output" == *"backing off for 300s"* ]] || false
   not_before="$(cat "$CLAUDE_USAGE_BACKOFF_FILE")"
   [ "$not_before" -ge "$((before + 300))" ]
 }
@@ -290,7 +302,52 @@ JSON
   run bash "$SCRIPT"
 
   [ "$status" -ne 0 ]
-  [[ "$output" == *"request failed"* ]]
-  [[ "$output" != *"must-not-be-printed"* ]]
+  [[ "$output" == *"request failed"* ]] || false
+  [[ "$output" != *"must-not-be-printed"* ]] || false
   [ ! -e "$CLAUDE_USAGE_LOG" ]
+}
+
+@test "without the credentials file the token is read from the login keychain" {
+  rm "$CLAUDE_USAGE_CREDENTIALS"
+  export SECURITY_STUB_OUT='{"claudeAiOauth":{"accessToken":"keychain-oauth-token"}}'
+  run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$SECURITY_STUB_ARGS")" = "find-generic-password -s Claude Code-credentials -w" ]
+  grep -q 'Authorization: Bearer keychain-oauth-token' "$CURL_STUB_CONFIG" || false
+  ! grep -q 'keychain-oauth-token' "$CURL_STUB_ARGS" || false
+  jq -e '.seven_day.used_percentage == 34' "$CLAUDE_USAGE_LOG"
+}
+
+@test "the credentials file comes before the keychain" {
+  export SECURITY_STUB_OUT='{"claudeAiOauth":{"accessToken":"keychain-oauth-token"}}'
+  run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ ! -e "$SECURITY_STUB_ARGS" ]
+  grep -q 'Authorization: Bearer fake-oauth-token' "$CURL_STUB_CONFIG"
+}
+
+@test "with neither the file nor the keychain item it fails without a request" {
+  rm "$CLAUDE_USAGE_CREDENTIALS"
+  run bash "$SCRIPT"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"nor in the login keychain as Claude Code-credentials"* ]] || false
+  [ ! -e "$CURL_STUB_ARGS" ]
+}
+
+@test "an empty security command keeps the keychain out of it" {
+  rm "$CLAUDE_USAGE_CREDENTIALS"
+  export SECURITY_STUB_OUT='{"claudeAiOauth":{"accessToken":"keychain-oauth-token"}}'
+  CLAUDE_USAGE_SECURITY="" run bash "$SCRIPT"
+  [ "$status" -eq 1 ]
+  [ ! -e "$SECURITY_STUB_ARGS" ]
+  [ ! -e "$CURL_STUB_ARGS" ]
+}
+
+@test "an expired token read from the keychain is waited out like the file's" {
+  rm "$CLAUDE_USAGE_CREDENTIALS"
+  now="$(date +%s)"
+  export SECURITY_STUB_OUT="{\"claudeAiOauth\":{\"accessToken\":\"k\",\"expiresAt\":$(( (now - 60) * 1000 )),\"refreshTokenExpiresAt\":$(( (now + 3600) * 1000 ))}}"
+  run bash "$SCRIPT"
+  [ "$status" -eq 0 ]
+  [ ! -e "$CURL_STUB_ARGS" ]
 }

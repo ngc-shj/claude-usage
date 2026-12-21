@@ -104,8 +104,10 @@ The status-line payload also carries the session id, the transcript path and the
 working directory; none of them reach the log, and `tests/` pins that.
 
 The poller reads the existing Claude Code OAuth access token from
-`~/.claude/.credentials.json` and passes it to `curl` over stdin — never in
-process arguments, environment variables, logs or temporary files. The log and
+`~/.claude/.credentials.json`, or on macOS, where Claude Code keeps it in the
+login keychain instead, from the `Claude Code-credentials` item
+(`security find-generic-password -w`), and passes it to `curl` over stdin —
+never in process arguments, environment variables, logs or temporary files. The log and
 its state file are mode 600.
 
 The usage endpoint is used by Claude Code itself but is not a documented public

@@ -24,7 +24,7 @@ mode_of() { stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1"; }
 @test "installs the skill tree into ~/.claude/skills" {
   run bash "$SCRIPT"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Installed skill: usage-log"* ]]
+  [[ "$output" == *"Installed skill: usage-log"* ]] || false
   cmp -s "$REPO_ROOT/skills/usage-log/SKILL.md" \
     "$TEST_HOME/.claude/skills/usage-log/SKILL.md"
 }
@@ -77,7 +77,7 @@ mode_of() { stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1"; }
 
   run bash "$SCRIPT"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Removed stale script: old-name.sh"* ]]
+  [[ "$output" == *"Removed stale script: old-name.sh"* ]] || false
   [ ! -e "$TEST_HOME/.claude/usage/old-name.sh" ]
 }
 
@@ -92,7 +92,7 @@ mode_of() { stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1"; }
 
   run env PATH="$bin" "$(command -v bash)" "$SCRIPT"
   [ "$status" -ne 0 ]
-  [[ "$output" == *"jq is required"* ]]
+  [[ "$output" == *"jq is required"* ]] || false
   [ ! -e "$TEST_HOME/.claude/usage/statusline-usage.sh" ]
 }
 
@@ -104,6 +104,6 @@ mode_of() { stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1"; }
 
   run bash "$SCRIPT"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"superseded copy still at"* ]]
+  [[ "$output" == *"superseded copy still at"* ]] || false
   [ -e "$TEST_HOME/.claude/hooks/statusline-usage.sh" ]
 }

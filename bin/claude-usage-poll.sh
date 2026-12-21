@@ -9,6 +9,10 @@
 set -u
 
 CREDENTIALS="${CLAUDE_USAGE_CREDENTIALS:-$HOME/.claude/.credentials.json}"
+# macOS keeps Claude Code's credentials in the login keychain, not in the file.
+# The same JSON is read from there when the file is absent. Empty disables it.
+KEYCHAIN_SERVICE="${CLAUDE_USAGE_KEYCHAIN_SERVICE:-Claude Code-credentials}"
+if [ "$(uname -s)" = Darwin ]; then SECURITY="${CLAUDE_USAGE_SECURITY-/usr/bin/security}"; else SECURITY="${CLAUDE_USAGE_SECURITY-}"; fi
 API_URL="${CLAUDE_USAGE_API_URL:-https://api.anthropic.com/api/oauth/usage}"
 STATUSLINE="${CLAUDE_USAGE_STATUSLINE:-$(cd "$(dirname "$0")" && pwd)/statusline-usage.sh}"
 BACKOFF_FILE="${CLAUDE_USAGE_BACKOFF_FILE:-$HOME/.claude/state/usage-poll-not-before}"
@@ -26,7 +30,17 @@ for command_name in awk curl jq; do
   }
 done
 [ -x "$STATUSLINE" ] || { warn "statusline logger is not executable: $STATUSLINE"; exit 1; }
-[ -r "$CREDENTIALS" ] || { warn "OAuth credentials are not readable: $CREDENTIALS"; exit 1; }
+# The credentials stay in this variable: jq reads them from printf, a builtin,
+# so they reach no argv, environment or file.
+if [ -r "$CREDENTIALS" ]; then
+  credentials="$(cat "$CREDENTIALS")"
+elif [ -n "$SECURITY" ] && [ -n "$KEYCHAIN_SERVICE" ] &&
+     credentials="$("$SECURITY" find-generic-password -s "$KEYCHAIN_SERVICE" -w 2>/dev/null)" && [ -n "$credentials" ]; then
+  :
+else
+  warn "OAuth credentials are not readable: $CREDENTIALS${SECURITY:+ nor in the login keychain as $KEYCHAIN_SERVICE}"
+  exit 1
+fi
 
 mkdir -p "$(dirname "$BACKOFF_FILE")" "$(dirname "$LOCK")" 2>/dev/null || {
   warn "cannot create poll state directory"
@@ -77,9 +91,9 @@ esac
 # Both fields are epoch milliseconds; an absent or unrecognised one leaves the
 # gate open, so the request itself remains the authority on whether auth works.
 credential_epoch() {
-  jq -r --arg key "$1" '
+  printf '%s' "$credentials" | jq -r --arg key "$1" '
     .claudeAiOauth[$key] | select(type == "number") | (. / 1000 | floor) | select(. > 0)
-  ' "$CREDENTIALS" 2>/dev/null
+  ' 2>/dev/null
 }
 access_expires_at="$(credential_epoch expiresAt)"
 case "$access_expires_at" in
@@ -106,8 +120,8 @@ case "$access_expires_at" in
     ;;
 esac
 
-token="$(jq -er '.claudeAiOauth.accessToken | select(type == "string" and length > 0)' \
-  "$CREDENTIALS" 2>/dev/null)" || {
+token="$(printf '%s' "$credentials" | jq -er '.claudeAiOauth.accessToken | select(type == "string" and length > 0)' \
+  2>/dev/null)" || {
   warn "no Claude.ai OAuth access token"
   exit 1
 }
@@ -130,7 +144,7 @@ http_code="$({
   warn "request failed"
   exit 1
 }
-unset token
+unset token credentials
 
 case "$http_code" in
   200) ;;

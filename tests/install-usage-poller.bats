@@ -25,6 +25,9 @@ SH
 mode_of() { stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1"; }
 
 @test "installer installs both systemd user units and enables the timer on Linux" {
+  # Linux whatever the machine running the tests, as the macOS test pins Darwin.
+  printf '%s\n' '#!/usr/bin/env bash' "printf 'Linux\\n'" > "$STUB_BIN/uname"
+  chmod +x "$STUB_BIN/uname"
   run bash "$SCRIPT"
   [ "$status" -eq 0 ]
 
@@ -42,7 +45,7 @@ mode_of() { stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1"; }
   run bash "$SCRIPT"
 
   [ "$status" -ne 0 ]
-  [[ "$output" == *"installed poller is missing or stale"* ]]
+  [[ "$output" == *"installed poller is missing or stale"* ]] || false
   [ ! -e "$XDG_CONFIG_HOME/systemd/user/claude-usage-poll.timer" ]
   [ ! -e "$SYSTEMCTL_CALLS" ]
 }
@@ -77,9 +80,9 @@ SH
   [ -f "$agent" ]
   grep -qF "$HOME/.claude/usage/claude-usage-poll.sh" "$agent"
   grep -qF '<integer>300</integer>' "$agent"
-  ! grep -q '__HOME__' "$agent"
+  ! grep -q '__HOME__' "$agent" || false
   grep -qx -- 'enable gui/501/com.ngc-shj.claude-usage-poll' "$LAUNCHCTL_CALLS"
   grep -qxF "bootstrap gui/501 $agent" "$LAUNCHCTL_CALLS"
-  ! grep -q 'kickstart' "$LAUNCHCTL_CALLS"
+  ! grep -q 'kickstart' "$LAUNCHCTL_CALLS" || false
   [ "$(mode_of "$HOME/.claude/state/usage-poll-launchd.log")" = 600 ]
 }
